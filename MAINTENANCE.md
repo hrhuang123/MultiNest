@@ -15,7 +15,7 @@
 | iOS | arm64 模拟器 Debug 构建通过 | 在不含个人团队配置的干净工程中编译通过。真机自签和登录待测 |
 | Android | 发行密钥签名的通用 APK 通过验签 | 三个 ABI 均包含引擎和应用运行库。无密钥时发布预检失败，调试预检可用。未安装到用户设备 |
 | Windows | x64 ZIP 由 Windows Runner 构建 | 真机运行库和 WebView2 重启恢复仍待验证 |
-| GitHub 发布 | [v1.2.0](https://github.com/hrhuang123/MultiNest/releases/tag/v1.2.0) | Android 在本地签名，桌面版由 [GitHub Actions](https://github.com/hrhuang123/MultiNest/actions) 构建。手动触发不会自动发布 |
+| GitHub 发布 | [v1.2.0](https://github.com/hrhuang123/MultiNest/releases/tag/v1.2.0) | [源码提交 6b27bc7](https://github.com/hrhuang123/MultiNest/commit/6b27bc787896f61fe5ff5afcc5a2371c2c049d77)。macOS 两种架构和 Android 在本地构建并签名，Windows x64 由 [GitHub Actions](https://github.com/hrhuang123/MultiNest/actions/runs/52662359803) 构建。四个安装包及校验清单的 SHA-256 已与发布页逐项核对 |
 
 ## 代码入口
 
