@@ -19,7 +19,7 @@ ditto "$source_app" "$app"
 for cpu in $archs; do
   for framework in "$app"/Contents/Frameworks/*.framework; do
     name=$(basename "$framework" .framework)
-    lipo -verify_arch "$cpu" "$framework/$name"
+    lipo "$framework/$name" -verify_arch "$cpu"
   done
 done
 codesign --force --sign - --entitlements macos/Runner/Release.entitlements "$app"
