@@ -6,7 +6,7 @@ MultiNest 是一个用 Flutter 开发的多网站、多账号浏览器。每个�
 
 ## 开发者安装
 
-[GitHub 仓库](https://github.com/hrhuang123/MultiNest)提供源码。当前版本为 1.2.0 候选版，已发布的安装包见 [Releases](https://github.com/hrhuang123/MultiNest/releases)。若尚无安装包，请按下方开发步骤从源码构建。根据设备选择 Android 通用 APK、Apple 芯片或 Intel Mac 对应的 DMG。Windows x64 ZIP 需在 Windows 构建验证后提供。iOS 通过 Xcode 从源码自签。详见[安装与校验](RELEASING.md)。
+[GitHub 仓库](https://github.com/hrhuang123/MultiNest)提供源码。从 [MultiNest v1.2.0](https://github.com/hrhuang123/MultiNest/releases/tag/v1.2.0) 下载 Android 通用 APK、Apple 芯片或 Intel Mac 对应的 DMG，或 Windows x64 ZIP。iOS 通过 Xcode 从源码自签。详见[安装与校验](RELEASING.md)。
 
 **Android 升级提醒**　1.2.0 开始使用独立发行签名。旧调试签名版不能直接覆盖升级。请保留旧应用和数据，确认账号恢复方式后再决定如何切换。不要为了解决签名冲突直接卸载。
 

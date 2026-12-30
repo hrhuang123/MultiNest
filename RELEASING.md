@@ -1,6 +1,6 @@
 # MultiNest 开发者安装与发布
 
-安装包通过 [GitHub Releases](https://github.com/hrhuang123/MultiNest/releases) 分发。当前版本 1.2.0+4 为候选版。向 main 提交源码不会自动发布安装包。项目保留版权，详见[版权说明](COPYRIGHT.md)。安装前请阅读[隐私说明](PRIVACY.md)。
+安装包通过 [GitHub Releases](https://github.com/hrhuang123/MultiNest/releases) 分发。当前版本为 [v1.2.0](https://github.com/hrhuang123/MultiNest/releases/tag/v1.2.0)（构建号 4）。向 main 提交源码不会自动发布安装包。项目保留版权，详见[版权说明](COPYRIGHT.md)。安装前请阅读[隐私说明](PRIVACY.md)。
 
 ## 下载安装
 
@@ -8,7 +8,7 @@
 | --- | --- | --- |
 | macOS 14+ | macOS-arm64.dmg 或 macOS-x86_64.dmg | Apple 芯片选 arm64，Intel 选 x86_64。保存未提交的网页内容，退出旧版，打开磁盘映像，将应用拖到「应用程序」。本地临时签名，未公证 |
 | Android 7+ | Android-universal.apk | 包含 arm64-v8a、armeabi-v7a、x86_64。系统 WebView 必须支持 MULTI_PROFILE。可通过文件管理器或已授权的 ADB 安装 |
-| Windows x64 | Windows-x64.zip | 解压整个目录再运行 MultiNest.exe，保留 DLL 和 data。需 [WebView2 Runtime](https://learn.microsoft.com/en-us/microsoft-edge/webview2/concepts/distribution) 与 Visual C++ 运行库。当前待 Windows 构建验证 |
+| Windows x64 | Windows-x64.zip | 解压整个目录再运行 MultiNest.exe，保留 DLL 和 data。需 [WebView2 Runtime](https://learn.microsoft.com/en-us/microsoft-edge/webview2/concepts/distribution) 与 Visual C++ 运行库。未签名，真机运行仍待验证 |
 | iOS 17+ | 对应标签源码 | 需要 Mac、Xcode 和自己的 Apple 账号，按下方流程自签。模拟器构建不能直接装到 iPhone |
 
 **先保护原数据。** Android 旧版本使用调试签名，1.2.0 起使用新的独立发行签名。旧签名不同就无法直接覆盖安装，`adb install -r` 也无法解决签名不匹配。请保留原安装与应用数据，先确认账号可恢复。没有提供跨签名迁移登录状态的工具。自行编译并长期使用的开发者应继续保管原签名密钥。
@@ -76,7 +76,7 @@ flutter build apk --release --no-pub
 
 1. 先运行 `python3 tool/check_release.py`，检查 Git 候选文件、工作区路径和签名配置。再人工复核暂存内容、第三方图标和依赖授权。此检查不扫描远端或历史记录，不能代替人工复核。
 2. 发布前确认项目可见范围与[版权说明](COPYRIGHT.md)，开启私密漏洞报告。为 main 分支和 v 开头的发布标签设置保护规则，仅允许可信维护者创建发布标签。审查构建脚本、Actions 和依赖变更。
-3. 在项目的 Actions Secrets 配置下表两项。不要写进 YAML、终端历史或 Issue。Base64 只是编码。已有密钥的维护者必须使用同一份密钥及密码。若不愿将发行密钥交给托管 CI，可保留本地构建方式，先不要推送发布标签。
+3. 默认在本机签名。仅在决定启用云端签名时，才在项目的 Actions Secrets 配置下表两项，并将仓库变量 `MULTINEST_CLOUD_SIGNING` 设为 `true`。不要写进 YAML、终端历史或 Issue。Base64 只是编码。已有密钥的维护者必须使用同一份密钥及密码。本地签名方式无需上传密钥。
 4. 确认 GitHub Actions 可运行，发布任务具有仓库内容写权限。普通检查任务只读，签名凭据只传给 Android 打包步骤。构建脚本和依赖运行时可以访问该步骤的密钥，因此只发布经过审查的提交。
 
 | Secret | 内容 |
@@ -88,6 +88,8 @@ flutter build apk --release --no-pub
 
 - [检查流程](.github/workflows/checks.yml)在 main 推送及拉取请求时检查候选文件、格式、静态分析、Flutter 测试及 iOS 模拟器单架构编译，不使用发行密钥。
 - 同步 pubspec.yaml 的版本与构建号、lib/updates.dart 的 appVersion、更新日志、中英文 README 和验收记录。按[维护手册](MAINTENANCE.md)使用可丢弃配置测试升级、弹窗归属、上传取消、下载重定向、后台媒体和不同网站登录。
-- [发布流程](.github/workflows/release.yml)仅由推送 v 开头的标签触发。示例标签 v1.2.0 必须与 pubspec.yaml 中 1.2.0+4 的公开版本一致。**推送标签将在所有任务通过后直接创建正式 GitHub Release**。首次发布前先在受控仓库验证权限和安装流程。
-- 流程复用检查任务，并行构建 macOS arm64、macOS x86_64、Windows x64 和 Android 通用 APK。四个产物全部到齐才生成 SHA256SUMS 并发布。iOS 仅提供源码自签。工作流使用实际的 GitHub 仓库名注入更新来源，客户端只手动查询正式版本。
+- [发布流程](.github/workflows/release.yml)默认使用本地签名。在 Actions → Release → Run workflow 选择待发布分支，等待检查及三个桌面构建通过。下载 `package-*` 产物并解压外层压缩包。保留 Windows 内层 ZIP。
+- 用同一提交在本机按上文构建并验签 Android APK，显式指定更新来源。将四个文件放在独立目录，执行 `shasum -a 256 *.apk *.dmg *.zip > SHA256SUMS` 和 `shasum -a 256 -c SHA256SUMS`。将版本标签指向已验证的提交，上传四个安装包及校验文件，核对再公开。
+- 仅启用云端签名后，推送 v 开头的标签才会自动构建并发布。示例标签 v1.2.0 必须与 pubspec.yaml 中 1.2.0+4 的公开版本一致。
+- 自动发布流程复用检查任务，构建 macOS arm64、macOS x86_64、Windows x64 和 Android 通用 APK。四个产物全部到齐才生成 SHA256SUMS 并发布。iOS 仅提供源码自签。工作流使用实际的 GitHub 仓库名注入更新来源，客户端只手动查询正式版本。
 - 发布后逐包核对下载摘要与 Android 证书。用测试配置做干净安装及覆盖升级。不要把任何安装了真实账号的目录打包。

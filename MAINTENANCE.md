@@ -1,6 +1,6 @@
 # MultiNest 维护手册
 
-当前本地版本 **1.2.0+4**。版本号以 [pubspec.yaml](pubspec.yaml) 为准。功能说明见 [README](README.md)，变更历史见 [CHANGELOG](CHANGELOG.md)。另见[开发者发布清单](RELEASING.md)、[隐私说明](PRIVACY.md)、[安全报告](SECURITY.md)和[版权说明](COPYRIGHT.md)。
+当前版本 **1.2.0+4**。版本号以 [pubspec.yaml](pubspec.yaml) 为准。功能说明见 [README](README.md)，变更历史见 [CHANGELOG](CHANGELOG.md)。另见[开发者发布清单](RELEASING.md)、[隐私说明](PRIVACY.md)、[安全报告](SECURITY.md)和[版权说明](COPYRIGHT.md)。
 
 ## 当前进度
 
@@ -14,8 +14,8 @@
 | macOS | arm64 和 x86_64 Release 各一份 | 签名、应用标识、框架架构和 DMG 校验通过。临时签名，未公证。未覆盖安装或验证 Intel 真机 |
 | iOS | arm64 模拟器 Debug 构建通过 | 在不含个人团队配置的干净工程中编译通过。真机自签和登录待测 |
 | Android | 发行密钥签名的通用 APK 通过验签 | 三个 ABI 均包含引擎和应用运行库。无密钥时发布预检失败，调试预检可用。未安装到用户设备 |
-| Windows | x64 构建流程已配置 | 需在 Windows 验证打包、运行库和 WebView2 重启恢复 |
-| GitHub 发布 | 本地检查完成 | actionlint 校验通过。托管检查结果见 [GitHub Actions](https://github.com/hrhuang123/MultiNest/actions)。只有实际标签发布后才会有可查询的版本 |
+| Windows | x64 ZIP 由 Windows Runner 构建 | 真机运行库和 WebView2 重启恢复仍待验证 |
+| GitHub 发布 | [v1.2.0](https://github.com/hrhuang123/MultiNest/releases/tag/v1.2.0) | Android 在本地签名，桌面版由 [GitHub Actions](https://github.com/hrhuang123/MultiNest/actions) 构建。手动触发不会自动发布 |
 
 ## 代码入口
 

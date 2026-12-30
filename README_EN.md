@@ -20,7 +20,7 @@ Built-in site icons ship with the app. Custom sites use local icon caching and f
 
 ## Developer builds
 
-Version 1.2.0 is a release candidate. Check [GitHub Releases](https://github.com/hrhuang123/MultiNest/releases) for available builds or [clone the source](https://github.com/hrhuang123/MultiNest) and build locally. The Android APK uses a dedicated signing key. An older debug-signed installation cannot be upgraded in place with this APK. Preserve your data before changing installations. macOS disk images are ad hoc signed and unnotarized. The Windows x64 archive needs WebView2 and the Visual C++ runtime. Build iOS locally in Xcode with your own team.
+Download [MultiNest v1.2.0](https://github.com/hrhuang123/MultiNest/releases/tag/v1.2.0) for Android, macOS or Windows or [clone the source](https://github.com/hrhuang123/MultiNest) and build locally. The Android APK uses a dedicated signing key. An older debug-signed installation cannot be upgraded in place with this APK. Preserve your data before changing installations. macOS disk images are ad hoc signed and unnotarized. The Windows x64 archive needs WebView2 and the Visual C++ runtime. Build iOS locally in Xcode with your own team.
 
 Use the information button at the bottom of the site rail to check for updates manually. Tag builds use the current GitHub repository. For local builds, pass `--dart-define=MULTINEST_REPOSITORY=hrhuang123/MultiNest`. With no repository configured, the app makes no update requests. Release pages open in the system browser.
 
