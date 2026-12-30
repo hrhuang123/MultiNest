@@ -1,0 +1,28 @@
+name: 报告问题
+description: 反馈 MultiNest 的安装、网页或账号管理问题
+body:
+  - type: markdown
+    attributes:
+      value: |
+        请使用测试账号，删除邮箱、Cookie、验证码、账号备注、私人网址和文件路径。
+        涉及数据泄露或安全风险请按 SECURITY.md 使用私密渠道，不要在这里提交细节。
+  - type: input
+    id: platform
+    attributes:
+      label: 应用版本、系统版本、处理器架构
+      placeholder: MultiNest 1.2.0 / macOS 14 / arm64
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: 复现步骤
+      description: 请说明从哪个版本升级、平台类型和触发问题的最短操作。
+    validations:
+      required: true
+  - type: textarea
+    id: outcome
+    attributes:
+      label: 期望与实际结果
+    validations:
+      required: true

@@ -1,0 +1,8 @@
+[
+  {"id":"muse","name":"Muse","url":"https://muse.ai/","category":"视频与创作","color":"6254E7"},
+  {"id":"douyin","name":"抖音","url":"https://www.douyin.com/","category":"视频与创作","color":"141523","desktopOnMobile":true},
+  {"id":"tiktok","name":"TikTok","url":"https://www.tiktok.com/","category":"视频与创作","color":"141523"},
+  {"id":"x","name":"X","url":"https://x.com/","category":"社交","color":"17171C"},
+  {"id":"facebook","name":"Facebook","url":"https://www.facebook.com/","category":"社交","color":"1065DE"},
+  {"id":"xiaohongshu","name":"小红书","url":"https://www.xiaohongshu.com/","category":"社交","color":"E62547","desktopOnMobile":true}
+]
