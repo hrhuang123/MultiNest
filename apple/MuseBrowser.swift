@@ -61,6 +61,7 @@ func sanitizeDownloadFilename(_ raw: String) -> String {
 
 final class MuseBrowserFactory: NSObject, FlutterPlatformViewFactory {
     private let messenger: FlutterBinaryMessenger
+    private static var activeReaders: Set<OffscreenStorageReader> = []
 
     static func register(_ registrar: FlutterPluginRegistrar) {
         #if os(iOS)
@@ -74,6 +75,8 @@ final class MuseBrowserFactory: NSObject, FlutterPlatformViewFactory {
         channel.setMethodCallHandler { call, result in
             switch call.method {
             case "check": result(nil)
+            case "support":
+                result(FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first?.path)
             case "delete":
                 guard let value = call.arguments as? String, let id = UUID(uuidString: value) else {
                     result(FlutterError(code: "invalid", message: "账号标识无效", details: nil))
@@ -85,6 +88,109 @@ final class MuseBrowserFactory: NSObject, FlutterPlatformViewFactory {
                 store.removeData(ofTypes: WKWebsiteDataStore.allWebsiteDataTypes(),
                                  modifiedSince: .distantPast) {
                     result(nil)
+                }
+            case "hasSession":
+                guard let value = call.arguments as? String, let id = UUID(uuidString: value) else {
+                    result(false)
+                    return
+                }
+                let store = WKWebsiteDataStore(forIdentifier: id)
+                store.httpCookieStore.getAllCookies { cookies in
+                    let now = Date()
+                    if cookies.contains(where: { $0.expiresDate == nil || $0.expiresDate! > now }) {
+                        result(true)
+                        return
+                    }
+                    store.fetchDataRecords(ofTypes: [WKWebsiteDataTypeLocalStorage]) { records in
+                        result(!records.isEmpty)
+                    }
+                }
+            case "hasLocalStorage":
+                guard let value = call.arguments as? String, let id = UUID(uuidString: value) else {
+                    result(false)
+                    return
+                }
+                let store = WKWebsiteDataStore(forIdentifier: id)
+                store.fetchDataRecords(ofTypes: [WKWebsiteDataTypeLocalStorage]) { records in
+                    result(!records.isEmpty)
+                }
+            case "exportCookies":
+                guard let value = call.arguments as? String, let id = UUID(uuidString: value) else {
+                    result(FlutterError(code: "invalid", message: "账号标识无效", details: nil))
+                    return
+                }
+                let store = WKWebsiteDataStore(forIdentifier: id)
+                store.httpCookieStore.getAllCookies { cookies in
+                    let now = Date()
+                    var list: [[String: Any]] = []
+                    list.reserveCapacity(cookies.count)
+                    for cookie in cookies {
+                        if let exp = cookie.expiresDate, exp <= now { continue }
+                        var item: [String: Any] = [
+                            "name": cookie.name,
+                            "value": cookie.value,
+                            "domain": cookie.domain,
+                            "path": cookie.path,
+                            "secure": cookie.isSecure,
+                            "httpOnly": cookie.isHTTPOnly,
+                        ]
+                        if let exp = cookie.expiresDate {
+                            item["expires"] = Int(exp.timeIntervalSince1970)
+                        }
+                        if let sameSite = cookie.sameSitePolicy?.rawValue, !sameSite.isEmpty {
+                            item["sameSite"] = sameSite
+                        }
+                        list.append(item)
+                    }
+                    result(list)
+                }
+            case "importCookies":
+                guard let args = call.arguments as? [String: Any],
+                      let value = args["accountId"] as? String,
+                      let id = UUID(uuidString: value),
+                      let rawList = args["cookies"] as? [[String: Any]] else {
+                    result(FlutterError(code: "invalid", message: "无效的 Cookie 参数", details: nil))
+                    return
+                }
+                let store = WKWebsiteDataStore(forIdentifier: id)
+                let cookies = rawList.compactMap(buildHTTPCookie(from:))
+                if cookies.isEmpty {
+                    result(0)
+                    return
+                }
+                let group = DispatchGroup()
+                for cookie in cookies {
+                    group.enter()
+                    store.httpCookieStore.setCookie(cookie) {
+                        group.leave()
+                    }
+                }
+                group.notify(queue: .main) {
+                    result(cookies.count)
+                }
+            case "exportLocalStorageOffscreen":
+                guard let args = call.arguments as? [String: Any],
+                      let value = args["accountId"] as? String,
+                      let id = UUID(uuidString: value),
+                      let origins = args["origins"] as? [String] else {
+                    result([String: [String: String]]())
+                    return
+                }
+                let validURLs = origins.compactMap { raw -> URL? in
+                    guard let url = URL(string: raw), url.scheme == "https", url.host?.isEmpty == false else {
+                        return nil
+                    }
+                    return url
+                }
+                if validURLs.isEmpty {
+                    result([String: [String: String]]())
+                    return
+                }
+                let reader = OffscreenStorageReader(identifier: id, urls: validURLs)
+                activeReaders.insert(reader)
+                reader.start { exported in
+                    activeReaders.remove(reader)
+                    result(exported)
                 }
             default: result(FlutterMethodNotImplemented)
             }
@@ -144,14 +250,186 @@ private final class ShortcutWebView: WKWebView {
 }
 #endif
 
+private final class ScriptMessages: NSObject, WKScriptMessageHandlerWithReply {
+    let channel: FlutterMethodChannel
+    weak var main: WKWebView?
+    init(_ channel: FlutterMethodChannel) { self.channel = channel }
+
+    func userContentController(_ userContentController: WKUserContentController,
+                               didReceive message: WKScriptMessage,
+                               replyHandler: @escaping (Any?, String?) -> Void) {
+        guard let main, message.webView === main, message.frameInfo.isMainFrame,
+              let raw = message.body as? String, raw.utf8.count <= 2097152 else {
+            replyHandler(nil, "Not available")
+            return
+        }
+        channel.invokeMethod("scriptMessage", arguments: raw) { value in
+            replyHandler(value as? String ?? "{}", nil)
+        }
+    }
+}
+
+private func buildHTTPCookie(from map: [String: Any]) -> HTTPCookie? {
+    guard let name = map["name"] as? String, !name.isEmpty,
+          let value = map["value"] as? String,
+          let domain = map["domain"] as? String, !domain.isEmpty else {
+        return nil
+    }
+    let path = (map["path"] as? String).flatMap { $0.isEmpty ? nil : $0 } ?? "/"
+    var props: [HTTPCookiePropertyKey: Any] = [
+        .name: name,
+        .value: value,
+        .domain: domain,
+        .path: path,
+    ]
+    if let expires = map["expires"] as? NSNumber, expires.doubleValue > 0 {
+        props[.expires] = Date(timeIntervalSince1970: expires.doubleValue)
+    }
+    if (map["secure"] as? Bool) == true {
+        props[.secure] = "TRUE"
+    }
+    if (map["httpOnly"] as? Bool) == true {
+        props[HTTPCookiePropertyKey(rawValue: "HttpOnly")] = "TRUE"
+    }
+    if let sameSite = map["sameSite"] as? String, !sameSite.isEmpty {
+        props[.sameSitePolicy] = HTTPCookieStringPolicy(rawValue: sameSite)
+    }
+    if let cookie = HTTPCookie(properties: props) {
+        return cookie
+    }
+    if let rawUrl = map["url"] as? String, let originURL = URL(string: rawUrl) {
+        props[.originURL] = originURL
+        return HTTPCookie(properties: props)
+    }
+    return nil
+}
+
+private let readLocalStorageJS = """
+(function(){
+  try {
+    var out = {};
+    var n = window.localStorage.length;
+    for (var i = 0; i < n; i++) {
+      var k = window.localStorage.key(i);
+      if (k !== null) {
+        var v = window.localStorage.getItem(k);
+        if (typeof v === 'string' && v.length <= 131072) {
+          out[k] = v;
+        }
+      }
+    }
+    return JSON.stringify({origin: window.location.origin, entries: out});
+  } catch (_) {
+    return null;
+  }
+})();
+"""
+
+private func parseOriginAndStorage(_ raw: Any?) -> (String, [String: String])? {
+    guard let json = raw as? String,
+          let data = json.data(using: .utf8),
+          let dict = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+          let origin = dict["origin"] as? String,
+          origin.hasPrefix("https://"),
+          let entries = dict["entries"] as? [String: String] else {
+        return nil
+    }
+    return (origin, entries)
+}
+
+private final class OffscreenStorageReader: NSObject, WKNavigationDelegate {
+    private let webView: WKWebView
+    private var queue: [URL]
+    private var collected: [String: [String: String]] = [:]
+    private var completion: (([String: [String: String]]) -> Void)?
+    private var timeoutWork: DispatchWorkItem?
+    private var finished = false
+
+    init(identifier: UUID, urls: [URL]) {
+        let config = WKWebViewConfiguration()
+        config.websiteDataStore = WKWebsiteDataStore(forIdentifier: identifier)
+        config.applicationNameForUserAgent = standardSafariApplicationName(
+            defaultName: config.applicationNameForUserAgent
+        )
+        #if os(iOS)
+        config.allowsInlineMediaPlayback = true
+        #endif
+        webView = WKWebView(frame: .zero, configuration: config)
+        queue = urls
+        super.init()
+        webView.navigationDelegate = self
+    }
+
+    func start(_ completion: @escaping ([String: [String: String]]) -> Void) {
+        self.completion = completion
+        loadNext()
+    }
+
+    private func loadNext() {
+        timeoutWork?.cancel()
+        timeoutWork = nil
+        guard !finished else { return }
+        guard !queue.isEmpty else {
+            finish()
+            return
+        }
+        let next = queue.removeFirst()
+        let work = DispatchWorkItem { [weak self] in
+            self?.captureAndContinue()
+        }
+        timeoutWork = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 5.0, execute: work)
+        webView.load(URLRequest(url: next))
+    }
+
+    private func captureAndContinue() {
+        timeoutWork?.cancel()
+        timeoutWork = nil
+        guard !finished else { return }
+        webView.evaluateJavaScript(readLocalStorageJS) { [weak self] value, _ in
+            guard let self, !self.finished else { return }
+            if let (origin, entries) = parseOriginAndStorage(value), !entries.isEmpty {
+                self.collected[origin] = entries
+            }
+            self.loadNext()
+        }
+    }
+
+    private func finish() {
+        guard !finished else { return }
+        finished = true
+        timeoutWork?.cancel()
+        timeoutWork = nil
+        webView.stopLoading()
+        webView.navigationDelegate = nil
+        let cb = completion
+        completion = nil
+        cb?(collected)
+    }
+
+    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        captureAndContinue()
+    }
+
+    func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
+        loadNext()
+    }
+
+    func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
+        loadNext()
+    }
+}
+
 private final class MuseBrowserContainer: PlatformContainerView, WKNavigationDelegate, WKUIDelegate, WKDownloadDelegate {
     private let channel: FlutterMethodChannel
     private let mainWebView: WKWebView
     private var popupOverlay: PlatformContainerView?
     private var popupWebView: WKWebView?
+    private var historyObservers: [NSKeyValueObservation] = []
     private var isDark = false
     private var isActive = true
     private var desktopMode = false
+    private var pendingStorageScripts: [String: String] = [:]
     #if os(iOS)
     private var popupTitleLabel: UILabel?
     private var downloadDestinations: [ObjectIdentifier: URL] = [:]
@@ -179,7 +457,12 @@ private final class MuseBrowserContainer: PlatformContainerView, WKNavigationDel
         #endif
         super.init(frame: frame)
 
+        let bridge = ScriptMessages(channel)
+        bridge.main = mainWebView
+        mainWebView.configuration.userContentController.addScriptMessageHandler(
+            bridge, contentWorld: .world(name: "MultiNestScripts"), name: "multiNest")
         configureWebView(mainWebView)
+        observeHistory()
         embedFill(mainWebView, in: self)
 
         channel.setMethodCallHandler { [weak self] call, result in
@@ -188,6 +471,32 @@ private final class MuseBrowserContainer: PlatformContainerView, WKNavigationDel
                 return
             }
             switch call.method {
+            case "reloadScripts": self.mainWebView.reload()
+            case "script":
+                guard let source = call.arguments as? String else { result(nil); return }
+                self.mainWebView.evaluateJavaScript(source, in: nil, in: .world(name: "MultiNestScripts")) { value in
+                    switch value {
+                    case .success: result(true)
+                    case .failure: result(false)
+                    }
+                }
+                return
+            case "readLocalStorage":
+                self.mainWebView.evaluateJavaScript(readLocalStorageJS) { value, _ in
+                    if let (origin, entries) = parseOriginAndStorage(value) {
+                        result(["origin": origin, "entries": entries])
+                    } else {
+                        result(nil)
+                    }
+                }
+                return
+            case "setPendingLocalStorage":
+                if let scripts = call.arguments as? [String: String] {
+                    self.pendingStorageScripts = scripts
+                } else {
+                    self.pendingStorageScripts = [:]
+                }
+                self.rebuildPendingStorageScripts()
             case "appearance":
                 self.isDark = call.arguments as? String == "dark"
                 self.applyAppearance()
@@ -197,7 +506,13 @@ private final class MuseBrowserContainer: PlatformContainerView, WKNavigationDel
             case "desktopMode":
                 let enabled = call.arguments as? Bool ?? false
                 self.setDesktopMode(enabled)
-            case "home":
+            case "home", "reload":
+                if call.method == "reload",
+                   call.arguments == nil || (call.arguments as? String) == self.currentWebView.url?.absoluteString {
+                    self.currentWebView.reload()
+                    result(nil)
+                    return
+                }
                 guard let raw = call.arguments as? String, let url = URL(string: raw),
                       url.scheme == "https", url.host?.isEmpty == false,
                       url.user == nil, url.password == nil else {
@@ -210,8 +525,6 @@ private final class MuseBrowserContainer: PlatformContainerView, WKNavigationDel
                 self.handleBack()
             case "forward":
                 self.currentWebView.goForward()
-            case "reload":
-                self.currentWebView.reload()
             default:
                 result(FlutterMethodNotImplemented)
                 return
@@ -235,6 +548,25 @@ private final class MuseBrowserContainer: PlatformContainerView, WKNavigationDel
     }
 
     private var currentWebView: WKWebView { popupWebView ?? mainWebView }
+
+    // Observe the visible window, including same-document history changes.
+    private func observeHistory() {
+        let view = currentWebView
+        historyObservers = [
+            view.observe(\.canGoBack) { [weak self] _, _ in self?.reportHistory() },
+            view.observe(\.canGoForward) { [weak self] _, _ in self?.reportHistory() },
+            view.observe(\.url) { [weak self] _, _ in self?.reportHistory() },
+        ]
+    }
+
+    private func reportHistory() {
+        var state: [String: Any] = [
+            "back": popupWebView != nil || currentWebView.canGoBack,
+            "forward": currentWebView.canGoForward,
+        ]
+        state["url"] = visibleURLString
+        channel.invokeMethod("history", arguments: state)
+    }
 
     private var visibleURLString: String? {
         if let popupURL = popupWebView?.url, popupURL.scheme?.lowercased() == "https" {
@@ -290,6 +622,26 @@ private final class MuseBrowserContainer: PlatformContainerView, WKNavigationDel
         } else {
             mainWebView.goBack()
         }
+    }
+
+    private func rebuildPendingStorageScripts() {
+        let controller = mainWebView.configuration.userContentController
+        controller.removeAllUserScripts()
+        for (_, source) in pendingStorageScripts {
+            controller.addUserScript(
+                WKUserScript(source: source, injectionTime: .atDocumentStart, forMainFrameOnly: true)
+            )
+        }
+    }
+
+    private func originOf(_ url: URL?) -> String? {
+        guard let url, url.scheme?.lowercased() == "https", let host = url.host, !host.isEmpty else {
+            return nil
+        }
+        if let port = url.port {
+            return "https://\(host):\(port)"
+        }
+        return "https://\(host)"
     }
 
     private func setActive(_ active: Bool) {
@@ -469,6 +821,8 @@ private final class MuseBrowserContainer: PlatformContainerView, WKNavigationDel
 
         popupOverlay = overlay
         popupWebView = popup
+        observeHistory()
+        reportHistory()
         applyAppearance()
         #if os(iOS)
         applyDesktopMode(to: popup)
@@ -493,6 +847,8 @@ private final class MuseBrowserContainer: PlatformContainerView, WKNavigationDel
         popupOverlay = nil
         popupWebView = nil
         popupTitleLabel = nil
+        observeHistory()
+        reportHistory()
         channel.invokeMethod("ready", arguments: mainWebView.url?.absoluteString)
     }
 
@@ -577,11 +933,19 @@ private final class MuseBrowserContainer: PlatformContainerView, WKNavigationDel
 
     func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
         updatePopupHeader(for: webView)
+        if webView === mainWebView { channel.invokeMethod("navigating", arguments: nil) }
         channel.invokeMethod("loading", arguments: visibleURLString)
     }
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
         updatePopupHeader(for: webView)
+        if webView === mainWebView {
+            if let origin = originOf(webView.url), pendingStorageScripts.removeValue(forKey: origin) != nil {
+                rebuildPendingStorageScripts()
+                channel.invokeMethod("storageHydrated", arguments: origin)
+            }
+            channel.invokeMethod("document", arguments: webView.url?.absoluteString)
+        }
         channel.invokeMethod("ready", arguments: visibleURLString)
     }
 
@@ -603,7 +967,9 @@ private final class MuseBrowserContainer: PlatformContainerView, WKNavigationDel
             return
         }
         if webView === mainWebView {
-            channel.invokeMethod("failure", arguments: nil)
+            let failed = nsError.userInfo[NSURLErrorFailingURLErrorKey] as? URL
+            channel.invokeMethod("failure", arguments: failed?.absoluteString
+                ?? nsError.userInfo[NSURLErrorFailingURLStringErrorKey] as? String)
         } else {
             channel.invokeMethod("ready", arguments: visibleURLString)
         }

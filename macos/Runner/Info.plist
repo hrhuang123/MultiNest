@@ -28,5 +28,7 @@
 	<string>MainMenu</string>
 	<key>NSPrincipalClass</key>
 	<string>NSApplication</string>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>在同一局域网内与您确认的设备加密传输网站和账号备注。</string>
 </dict>
 </plist>

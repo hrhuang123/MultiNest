@@ -1,6 +1,8 @@
 # MultiNest 开发者安装与发布
 
-安装包通过 [GitHub Releases](https://github.com/hrhuang123/MultiNest/releases) 分发。当前版本为 [v1.2.0](https://github.com/hrhuang123/MultiNest/releases/tag/v1.2.0)（构建号 4）。向 main 提交源码不会自动发布安装包。项目保留版权，详见[版权说明](COPYRIGHT.md)。安装前请阅读[隐私说明](PRIVACY.md)。
+安装包通过 [GitHub Releases](https://github.com/hrhuang123/MultiNest/releases) 分发。当前已发布版本为 [v1.2.0](https://github.com/hrhuang123/MultiNest/releases/tag/v1.2.0)（构建号 4）。向 main 提交源码不会自动发布安装包。项目保留版权，详见[版权说明](COPYRIGHT.md)。安装前请阅读[隐私说明](PRIVACY.md)。
+
+1.3.0+5 为开发版本，下载 1.2.0 无法使用[扩展和局域网同步](EXTENSIONS_AND_SYNC.md)。发布 1.3.0 前检查两端扫码或粘贴、授权范围和旧账号保留。确保不打包第三方脚本、测试数据和临时配对信息。
 
 ## 下载安装
 

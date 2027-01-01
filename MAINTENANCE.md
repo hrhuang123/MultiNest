@@ -1,8 +1,29 @@
 # MultiNest 维护手册
 
-当前版本 **1.2.0+4**。版本号以 [pubspec.yaml](pubspec.yaml) 为准。功能说明见 [README](README.md)，变更历史见 [CHANGELOG](CHANGELOG.md)。另见[开发者发布清单](RELEASING.md)、[隐私说明](PRIVACY.md)、[安全报告](SECURITY.md)和[版权说明](COPYRIGHT.md)。
+当前开发版 **1.3.0+5**。版本号以 [pubspec.yaml](pubspec.yaml) 为准。功能说明见 [README](README.md)，变更历史见 [CHANGELOG](CHANGELOG.md)。另见[开发者发布清单](RELEASING.md)、[隐私说明](PRIVACY.md)、[安全报告](SECURITY.md)和[版权说明](COPYRIGHT.md)。
 
-## 当前进度
+## 1.3.0 验收
+
+- [功能与权限](EXTENSIONS_AND_SYNC.md)。[脚本存储](lib/scripts.dart)、[主文档会话](lib/script_session.dart)、[网络限制](lib/script_network.dart)及 [GM 接口](assets/userscript.js)独立于网页配置。脚本仓库不可用时仍应能打开原账号。禁用或替换后，旧文档的消息不可继续读写。
+- [配对传输](lib/lan.dart)使用 cryptography 包的 ChaCha20-Poly1305、一次性 256 位随机密钥和请求挑战。六位数只用于人工核对。只在显式发送时监听选定的私网 IPv4 地址，超时、结束或离开页面时释放。接收端不使用发来的标识拼接目录。
+- [合并逻辑](lib/workspace_sync.dart)对外只导出允许字段。工作区仍为 v2，本机新建账号默认以原 UUID 为同步标识。导入账号分配全新本地 UUID，保存可选 syncId。保存前核对预览快照。不要用旧版修改已同步数据，旧客户端重写记录时可能忽略 syncId。
+- 本机已生成 Apple 芯片版 DMG 和 Android 三架构通用 APK。DMG 已校验镜像、临时签名和应用标识。APK 已核对版本 1.3.0、构建号 5、包名以及与 1.2.0 一致的发行证书。两包摘要保存在本地 `dist/SHA256SUMS-1.3.0`。本次 Android 构建使用 JDK 17、NDK 28.2 和临时 Maven 镜像，未修改全局仓库配置。iOS 模拟器编译通过。Windows 及移动真机需要回归。
+- macOS 非持久 WebKit 合成页面验证了沉浸式翻译 1.36.7 的注入、界面、三个菜单命令的注册以及「翻译网页」命令的调用。测试页拦截网络，未验证实际翻译服务或其他版本。
+- 本机通过 33 项 Flutter 测试（含可选官方脚本）和 3 项脚本接口测试。局域网验证包括真实回环套接字以及同一台 Mac 上两个独立进程经私有 IPv4 配对，核对码一致，216,011 字节模拟数据逐字节一致。跨设备、摄像头和权限弹窗仍需真机确认。
+- 双机验收请用测试账号。检查拒绝、超时、重复导入、改名、排序、同名冲突、局域网权限关闭及接收后重启。检查新账号没有登录态，旧账号标识、选中项及待清理队列未被替换。切换脚本范围时先保存页面表单，再检查已授权和未授权账号。
+
+### 跨设备登录状态同步（未完成）
+
+当前 1.3.0 仅实现局域网配置同步。加密传输、账号出现在列表中以及手机自行登录后能保留会话，都不能证明登录状态同步已完成。
+
+以 Muse 为首个验收站点。使用两个可区分的测试账号和一台从未登录这两个账号的手机，保留手机上其他账号。每个站点单独记录支持情况。
+
+1. 在 Mac 登录两个测试账号，只选其中一个配对。允许在已登录设备上确认授权。手机不应要求再收邮箱验证码。
+2. 配对结束后关闭 Mac，手机切到移动网络，完全退出并重启 MultiNest。打开已选账号，刷新页面，确认网站返回正确账号的最新内容。仅展示缓存页面不算通过。
+3. 核对未选账号未转移，手机原有账号及独立浏览器数据未改变。再次配对后验证第二个账号，两者可独立切换。
+4. 验证拒绝授权、过期和网站要求重新验证的情况，保留两端已有数据。将配置导入结果与网站登录结果分开显示。
+
+## 1.2.0 发布基线
 
 | 内容 | 状态 | 证据或待办 |
 | --- | --- | --- |
@@ -53,6 +74,7 @@ python3 tool/check_release.py
 dart format --output=none --set-exit-if-changed lib test
 flutter analyze --no-pub lib test
 flutter test --no-pub -r expanded
+node --test tool/test_userscript.mjs
 ```
 
 - [迁移测试](test/migration_test.dart)检查双账号、损坏记录、重启、筛选排序与网址。
@@ -60,9 +82,18 @@ flutter test --no-pub -r expanded
 - [界面测试](test/widget_test.dart)检查主题、手机抽屉、账号增删、搜索、模板和自定义网址。
 
 - [更新测试](test/updates_test.dart)检查版本一致性、正式标签、离线处理路径、未配置时无网络请求和按需检查。正式更新只读取 GitHub 公开发行版元数据，不自动执行下载文件。
-- 当前 Flutter 测试共 18 项，在本机和独立源码副本均通过。修改系统桥接后继续验证原生用例与真机。
+- [脚本测试](test/scripts_test.dart)覆盖匹配、撤权、持久化、完整性及入口。用 `node --test tool/test_userscript.mjs` 检查三种消息通道的模拟行为。可选地把官方脚本放到 `build/extension-check/official.user.js` 再运行 Flutter 测试，未提供时跳过该项。脚本和组装结果不得提交。
+- [同步测试](test/sync_test.dart)覆盖筛选、重复导入、冲突、变更预览、配对拒绝、超时和加密回环传输。
 
 ### macOS 与 iOS
+
+可选的 [WebKit 翻译测试](tool/translation_probe.swift)在非持久的模拟页面加载本机准备的脚本。仅使用已核对来源的官方脚本。先将文件放入上文指定位置，再执行下列命令。测试拦截页面 HTTP(S) 资源和 GM 请求，验证界面与菜单注册，不验证在线翻译。
+
+```sh
+flutter test --no-pub test/scripts_test.dart --plain-name 'optional upstream Immersive Translate'
+swiftc -parse-as-library tool/translation_probe.swift -o build/extension-check/probe
+build/extension-check/probe
+```
 
 本机 Flutter 对多架构框架的 lipo 检查可能误报架构缺失，改用 Flutter 生成配置和 Xcode 单架构构建。首次构建需 Xcode 和 CocoaPods。
 

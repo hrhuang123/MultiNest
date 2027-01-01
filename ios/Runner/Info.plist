@@ -46,8 +46,10 @@
 	<key>UIApplicationSupportsIndirectInputEvents</key>
 	<true/>
 	<key>NSCameraUsageDescription</key>
-	<string>用于拍摄照片或视频并上传到当前网页。</string>
+	<string>用于扫描局域网配对码，或拍摄照片和视频并上传到当前网页。</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>用于录制视频或音频并上传到当前网页。</string>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>在同一局域网内与您确认的设备加密传输网站和账号备注。</string>
 </dict>
 </plist>

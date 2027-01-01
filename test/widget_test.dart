@@ -16,6 +16,13 @@ void main() {
     workspace = Workspace(prefs);
   });
 
+  Future<void> chooseAppearance(WidgetTester tester, String label) async {
+    await tester.tap(find.byTooltip('设置'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(label));
+    await tester.pumpAndSettle();
+  }
+
   testWidgets(
     'system changes are live and explicit appearance survives relaunch',
     (tester) async {
@@ -30,18 +37,15 @@ void main() {
       device.platformBrightnessTestValue = Brightness.dark;
       await tester.pumpAndSettle();
       expect(brightness(), Brightness.dark);
-      await tester.tap(find.text('浅色'));
-      await tester.pumpAndSettle();
+      await chooseAppearance(tester, '浅色');
       expect(brightness(), Brightness.light);
       expect(Workspace(prefs).mode, ThemeMode.light);
-      await tester.tap(find.text('深色'));
-      await tester.pumpAndSettle();
+      await chooseAppearance(tester, '深色');
       device.platformBrightnessTestValue = Brightness.light;
       await tester.pumpAndSettle();
       expect(brightness(), Brightness.dark);
       expect(Workspace(prefs).mode, ThemeMode.dark);
-      await tester.tap(find.text('跟随系统'));
-      await tester.pumpAndSettle();
+      await chooseAppearance(tester, '跟随系统');
       expect(brightness(), Brightness.light);
       expect(Workspace(prefs).mode, ThemeMode.system);
     },
@@ -61,8 +65,7 @@ void main() {
     await tester.pumpWidget(MultiNestApp(workspace: workspace));
     await tester.tap(find.byTooltip('账号菜单'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('深色'));
-    await tester.pumpAndSettle();
+    await chooseAppearance(tester, '深色');
     expect(workspace.mode, ThemeMode.dark);
     await tester.tap(find.byTooltip('新建账号'));
     await tester.pumpAndSettle();

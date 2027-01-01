@@ -22,4 +22,5 @@ jobs:
       - run: dart format --output=none --set-exit-if-changed lib test
       - run: flutter analyze --no-pub lib test
       - run: flutter test --no-pub
+      - run: node --test tool/test_userscript.mjs
       - run: ./tool/check_ios.sh

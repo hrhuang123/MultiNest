@@ -1,11 +1,17 @@
 import 'dart:convert';
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:uuid/uuid.dart';
+import 'session_sync.dart';
 import 'site.dart';
 
+part 'workspace_sync.dart';
+
 class Account {
-  const Account(this.id, this.name, this.site);
+  const Account(this.id, this.name, this.site, {String? syncId})
+    : syncId = syncId ?? id;
+  final String syncId;
   final String id;
   final String name;
   final Site site;
@@ -53,7 +59,11 @@ class Workspace extends ChangeNotifier {
       final site = legacy
           ? Site.muse
           : sites.singleWhere((s) => s.id == row['site']);
-      accounts.add(Account(id, row['name'], site));
+      final syncId = row['syncId'] ?? id;
+      if (!Account.validId(syncId) || accounts.any((a) => a.syncId == syncId)) {
+        throw const FormatException('Invalid sync ID');
+      }
+      accounts.add(Account(id, row['name'], site, syncId: syncId));
     }
     active =
         accounts.where((a) => a.id == data['active']).firstOrNull ??
@@ -176,7 +186,12 @@ class Workspace extends ChangeNotifier {
   }
 
   Future<bool> rename(Account account, String name) {
-    final updated = Account(account.id, name.trim(), account.site);
+    final updated = Account(
+      account.id,
+      name.trim(),
+      account.site,
+      syncId: account.syncId,
+    );
     accounts[accounts.indexOf(account)] = updated;
     if (active == account) active = updated;
     return _save();
@@ -217,17 +232,30 @@ class Workspace extends ChangeNotifier {
     }
   }
 
-  String _encode() => jsonEncode({
-    'version': 2,
-    'sites': [for (final site in sites) site.toJson()],
-    'accounts': [
-      for (final a in accounts) {'id': a.id, 'name': a.name, 'site': a.site.id},
-    ],
-    'active': active?.id,
-    'recent': _recent,
-    if (_desktopMode.isNotEmpty) 'desktopMode': _desktopMode,
-    'pending': pendingRemoval.toList(),
-  });
+  String _encode({
+    List<Site>? mergedSites,
+    List<Account>? mergedAccounts,
+    Map<String, bool>? mergedDesktopMode,
+  }) {
+    final desktop = mergedDesktopMode ?? _desktopMode;
+    return jsonEncode({
+      'version': 2,
+      'sites': [for (final site in mergedSites ?? sites) site.toJson()],
+      'accounts': [
+        for (final a in mergedAccounts ?? accounts)
+          {
+            'id': a.id,
+            'name': a.name,
+            'site': a.site.id,
+            if (a.syncId != a.id) 'syncId': a.syncId,
+          },
+      ],
+      'active': active?.id,
+      'recent': _recent,
+      if (desktop.isNotEmpty) 'desktopMode': desktop,
+      'pending': pendingRemoval.toList(),
+    });
+  }
 
   Future<bool> _save() => _persist(storageKey, _encode());
 
@@ -248,5 +276,38 @@ class Workspace extends ChangeNotifier {
       notifyListeners();
     }
     return !_failedKeys.contains(key);
+  }
+
+  Future<bool> applySync(SyncPlan plan) async {
+    if (_encode() != plan._before || plan.changes.isEmpty) return false;
+    final nextDesktop = Map<String, bool>.from(_desktopMode)
+      ..addAll(plan.desktopModes);
+    final data = _encode(
+      mergedSites: plan.sites,
+      mergedAccounts: plan.accounts,
+      mergedDesktopMode: nextDesktop,
+    );
+    try {
+      if (!await _prefs.setString(Workspace.storageKey, data)) return false;
+      if (_encode() != plan._before) {
+        await _save();
+        return false;
+      }
+    } catch (_) {
+      return false;
+    }
+    final selected = active?.id;
+    sites
+      ..clear()
+      ..addAll(plan.sites);
+    accounts
+      ..clear()
+      ..addAll(plan.accounts);
+    _desktopMode
+      ..clear()
+      ..addAll(nextDesktop);
+    active = accounts.where((a) => a.id == selected).firstOrNull;
+    notifyListeners();
+    return true;
   }
 }
